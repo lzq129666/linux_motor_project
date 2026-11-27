@@ -15,8 +15,8 @@ void handleSignal(int){
 
 int main()
 {   
-    Logger logger("logs/motor.log");
-    logger.log(LogLevel::INFO, "Main", "程序启动，开始仿真测试");
+    //Logger logger("logs/motor.log");
+    Logger::getInstance().log(LogLevel::INFO, "Main", "程序启动，开始仿真测试");
     std::map<std::string, std::string> config;//map容器
     std::ifstream config_file("config/motor.config");//建立一个管道读配置
     std::string line;//读数据的容器
@@ -37,7 +37,7 @@ int main()
     double kp = std::stod(config["kp"]);
     double ki = std::stod(config["ki"]);
     double kd = std::stod(config["kd"]);
-    logger.log(LogLevel::INFO, "Config", "配置文件加载成功");
+    Logger::getInstance().log(LogLevel::INFO, "Config", "配置文件加载成功");
 
     std::signal(SIGINT,handleSignal);
     std::signal(SIGTERM,handleSignal);
@@ -59,7 +59,7 @@ int main()
     {   
         if(g_stop_requested == 1)
         {
-            logger.log(LogLevel::INFO, "Main", "程序启动，开始仿真测试");
+            Logger::getInstance().log(LogLevel::INFO, "Main", "程序启动，开始仿真测试");
             //替换std::cout << "\n[安全警告] 收到 Ctrl+C，正在停止电机并保存数据...\n";
             break;
         }
@@ -67,7 +67,7 @@ int main()
         Feedforward = target_rpm/1500; //前馈算油门
         if(i == 500){
             sim.setLoad(300);//突然加负载扰动
-            logger.log(LogLevel::INFO, "Simulator", "受到300rpm外部负载扰动");
+            Logger::getInstance().log(LogLevel::INFO, "Simulator", "受到300rpm外部负载扰动");
         }
         
         // A. 获取电机的实际转速
@@ -106,6 +106,6 @@ int main()
     //     logger.log(LogLevel::INFO, "Main", "仿真结束，程序正常退出");
     //     std::cout << "csv文件已安全保存。程序安全退出...\n";
     // }
-    logger.log(LogLevel::INFO, "Main", "仿真结束，程序正常退出");
+    Logger::getInstance().log(LogLevel::INFO, "Main", "仿真结束，程序正常退出");
     return 0;
 }

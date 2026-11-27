@@ -14,10 +14,22 @@ std::string levelToString(LogLevel level) {
     }
 }
 
-Logger::Logger(const std::string& filename){
-    file_.open(filename, std::ios::app);
-    if (!file_.is_open()) {
-        std::cerr << "警告: 无法打开日志文件 " << filename << std::endl;
+// Logger::Logger(const std::string& filename){
+//     file_.open(filename, std::ios::app);
+//     if (!file_.is_open()) {
+//         std::cerr << "警告: 无法打开日志文件 " << filename << std::endl;
+//     }
+// }
+
+Logger& Logger::getInstance(){
+    static Logger instance;
+    return instance;
+}
+
+Logger::Logger(){
+    file_.open("logs/motor.log",std::ios::app);
+    if(!file_.is_open()){
+        std::cerr << "警告: 无法打开日志文件 logs/motor.log" << std::endl;
     }
 }
 
@@ -27,11 +39,13 @@ Logger::~Logger() {
     }
 }
 
+
+
 void Logger::log(LogLevel level, const std::string& module, const std::string& msg) {
     // 获取当前时间
-    auto now = std::chrono::system_clock::now();
-    std::time_t now_time = std::chrono::system_clock::to_time_t(now);
-    std::tm* local_time = std::localtime(&now_time);
+    auto now = std::chrono::system_clock::now();//获取当前时间戳纳秒
+    std::time_t now_time = std::chrono::system_clock::to_time_t(now); //获取1970.1.1到当前时间戳的秒
+    std::tm* local_time = std::localtime(&now_time); //换算成年月日 tm是结构体，tm类型指针接受值
 
     // 格式化拼接：时间 | 级别 | 模块 | 内容
     std::ostringstream oss;
