@@ -12,18 +12,30 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # 4. 告诉 CMake 去哪里找头文件（相当于 -Iinclude）
 include_directories(${PROJECT_SOURCE_DIR}/include)
 
-# 5. 收集你的源文件
-# 注意：以后你每新加一个 .cpp，就必须把它的路径加到这里！
+# 5. 通用的源文件
 set(MOTOR_SOURCES
     src/motor.cpp
     src/motor_simulator.cpp
     src/pid_controller.cpp
     src/logger.cpp 
-)
+
 
 # 6. 定义最终生成的可执行程序
 add_executable(motor_app
     apps/motor_sim_main.cpp 
+    ${MOTOR_SOURCES}
+)
+# 生成服务端
+add_executable(motor_server 
+    apps/motor_server.cpp 
+    src/tcp_server.cpp 
+    ${MOTOR_SOURCES}
+)
+
+# 生成客户端
+add_executable(motor_client 
+    apps/motor_client.cpp 
+    src/tcp_client.cpp 
     ${MOTOR_SOURCES}
 )
 
