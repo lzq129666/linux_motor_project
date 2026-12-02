@@ -4,8 +4,12 @@
 #include <netinet/in.h>
 #include <unistd.h>
 #include <arpa/inet.h>
+#include <iostream>
+#include <cstring>
+#include <sstream>
 
-TcpServer::TcpServer(int port):port_(port),server_fd_(-1){}
+TcpServer::TcpServer(int port, MotorSimulator& sim, PID_Controller& pid):
+                port_(port),server_fd_(-1), sim_(sim), pid_(pid){}
 
 TcpServer::~TcpServer(){
     if(server_fd_ != -1)
@@ -40,6 +44,32 @@ bool TcpServer::start(){
 
     Logger::getInstance().log(LogLevel::INFO, "TcpServer", "服务端已启动，正在监听端口 " + std::to_string(port_));
     return true;
+}
+
+void TcpServer::handleCommand(const std::string& cmd, int client_fd){
+    Logger::getInstance().log(LogLevel::INFO, "TcpServer", "收到指令" + cmd);
+
+    //解析 SET_SPEED|800
+    if(cmd.find("SET_SPEED|") == 0){
+        std::string num_str = cmd.substr(10);
+        try {
+            double rpm = std::stod(num_str);
+            if(rpm >= 0 && rpm <= 1500){
+                target_rpm_ = rpm;
+                std::string reply = "OK|target speed set to " + std::to_string(rpm) + "\n";
+                send(client_fd, reply.c_str(), reply.length(), 0);
+            }else{
+                std::string reply = "ERROR|speed out of range\n";
+                send(client_fd, reply.c_str(), reply.length(), 0);
+            }
+        } catch (...){
+             std::string reply = "ERROR|invalid number format\n";
+            send(client_fd, reply.c_str(), reply.length(), 0);
+        }
+    }
+    else if(){
+
+    }
 }
 
 void TcpServer::run(){
