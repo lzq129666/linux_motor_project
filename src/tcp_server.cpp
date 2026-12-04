@@ -46,6 +46,51 @@ bool TcpServer::start(){
     return true;
 }
 
+void TcpServer::run(){
+    while(true){
+        //这里就是不断和客户端连接
+        sockaddr_in client_addr;
+        socklen_t client_len = sizeof(client_addr);
+        int client_fd = accept(server_fd_, (struct sockaddr*)&client_addr, &client_len);
+
+        //没连接成功就继续下一次
+        if(client_fd < 0){
+            continue;
+        }
+
+        Logger::getInstance().log(LogLevel::INFO, "TcpServer", "客户端已连接!");
+
+        //连接成功现在开始接收数据
+        char buffer[1024] = {0};
+
+        std::string recv_buffer;
+
+        while(true){
+        int bytes_read = read(client_fd, buffer, sizeof(buffer) - 1);
+            if(bytes_read <= 0) break;
+            recv_buffer.append(buffer, bytes_read);//追加到缓存区
+            size_t pos;
+            if(pos = recv_buffer.find("\n") != std::string::npos){//以\n为分界线
+                std::string cmd = recv_buffer.substr(0, pos);//获取一条指令
+                recv_buffer.erase(0, pos + 1);//清除刚才那条指令
+                if(!cmd.empty()){
+                    handleCommand(cmd, client_fd);
+                }
+            }
+                /*打印收到的数据
+                Logger::getInstance().log(LogLevel::INFO, "TcpServer", "收到数据 " + std::string(buffer));
+                //回复一样的内容
+                std::string echo_msg = "Echo: ";
+                echo_msg += std::string(buffer);
+                send(client_fd, echo_msg.c_str(), echo_msg.length(), 0);*/
+            
+        }
+        //关闭客户端连接
+        close(client_fd);
+        Logger::getInstance().log(LogLevel::INFO, "TcpServer", "客户端断开连接");
+    }
+}
+
 void TcpServer::handleCommand(const std::string& cmd, int client_fd){
     Logger::getInstance().log(LogLevel::INFO, "TcpServer", "收到指令" + cmd);
 
@@ -67,37 +112,24 @@ void TcpServer::handleCommand(const std::string& cmd, int client_fd){
             send(client_fd, reply.c_str(), reply.length(), 0);
         }
     }
-    else if(){
-
+    //获取状态
+    else if(cmd.find("GET_STATUS")){
+        for(int i = 0; i < 100; i++){
+            double out = pid_.update(target_rpm_, sim_.getSpeed(), 0.01);
+            sim_.setControlOutput(out);
+            sim_.update(0.01);
+        }
+        std::stringstream ss;
+        ss << "STATUS|" << target_rpm_ << "|" << sim_.getSpeed() 
+        << "|" << sim_.getControlOutput() << "\n" ;
+        std::string reply = ss.str();
+        //std::string reply = "STATUS|" + target_rpm_ + "|" + sim_.getSpeed() 
+        //+ "|" + sim_.getControlOutput() + "\n" ;这个不行，因为+只能把字符串拼起来
+        send(client_fd, reply.c_str(), reply.length(), 0);
     }
-}
-
-void TcpServer::run(){
-    while(true){
-        //这里就是不断和客户端连接
-        sockaddr_in client_addr;
-        socklen_t client_len = sizeof(client_addr);
-        int client_fd = accept(server_fd_, (struct sockaddr*)&client_addr, &client_len);
-
-        //没连接成功就继续下一次
-        if(client_fd < 0){
-            continue;
-        }
-
-        Logger::getInstance().log(LogLevel::INFO, "TcpServer", "客户端已连接!");
-
-        //连接成功现在开始接收数据
-        char buffer[1024] = {0};
-        int bytes_read = read(client_fd, buffer, sizeof(buffer)-1);
-        if(bytes_read > 0){
-            //打印收到的数据
-            Logger::getInstance().log(LogLevel::INFO, "TcpServer", "收到数据 " + std::string(buffer));
-            //回复一样的内容
-            std::string echo_msg = "Echo: ";
-            echo_msg += std::string(buffer);
-            send(client_fd, echo_msg.c_str(), echo_msg.length(), 0);
-        }
-        //关闭客户端连接
-        close(client_fd);
+    //收到未知指令
+    else{
+        std::string reply = "ERROR|unknown command\n";
+        send(client_fd, reply.c_str(), reply.length(), 0);
     }
 }

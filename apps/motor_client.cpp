@@ -1,5 +1,6 @@
 #include "tcp_client.h"
 #include <iostream>
+#include <string>
 
 int main(){
     TcpClient client("127.0.0.1",9000);
@@ -13,6 +14,8 @@ int main(){
     {
         getline(std::cin, input);
         if(input == "quit") break;
+
+        input += "\n";//命令间用换行分开
 
         client.sendData(input);
         std::cout << "服务端回复: " << client.receiveData() << std::endl;

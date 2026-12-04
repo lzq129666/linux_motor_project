@@ -2,7 +2,7 @@
 #include "motor_state.h"
 #include "motor.h"
 
-MotorSimulator::MotorSimulator(double max_rpm ,double tau ){
+MotorSimulator::MotorSimulator(double max_rpm, double tau){
     if(max_rpm < 0) max_rpm_ = 1500;
     if(tau < 0) tau_ = 0.5;
     output_ = 0.0;
@@ -34,6 +34,10 @@ void MotorSimulator::update(double dt){
 
 double MotorSimulator::getSpeed() const{
     return realtime_speed_;
+}
+
+double MotorSimulator::getControlOutput() const{
+    return output_;
 }
 
 void MotorSimulator::reset(){

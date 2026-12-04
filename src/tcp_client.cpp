@@ -43,7 +43,7 @@ std::string TcpClient::receiveData() {
     char buffer[1024] = {0};
     int bytes = read(sock_fd_, buffer, sizeof(buffer) - 1);//这是读到的字节数量
     if (bytes > 0) {
-        return std::string(buffer); //读到什么会返回什么
+        return std::string(buffer, bytes); //读到什么会返回什么
     }
     return "";//没读到就返回空字符串
 }
