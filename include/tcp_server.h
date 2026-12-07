@@ -2,20 +2,19 @@
 #include <string>
 #include "motor_simulator.h"
 #include "pid_controller.h"
+#include "shared_state.h"
 
 class  TcpServer
 {
 private:
     int port_;
     int server_fd_;
-    MotorSimulator& sim_;//引用电机
-    PID_Controller& pid_;//引用pid
-    double target_rpm_ = 0.0;
+    SharedState& state_;
 
     void handleCommand(const std::string& cmd, int client_fd);
 
 public:
-    TcpServer(int port, MotorSimulator& sim, PID_Controller& pid);
+    TcpServer(int port, SharedState& state);
     ~TcpServer();
 
     bool start(); /*启动监听 这个函数做的事情是创建一个套接字的文件描述符并设置权限，

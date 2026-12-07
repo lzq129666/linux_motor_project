@@ -17,7 +17,7 @@ TcpClient::~TcpClient()
 
 bool TcpClient::connectToServer(){
     sock_fd_ = socket(AF_INET, SOCK_STREAM, 0);//AF_INET是ipv4,sock_stream是tcp，0代表默认设置
-    if(sock_fd_ = -1){
+    if(sock_fd_ == -1){
         //Logger::getInstance().log(LogLevel::ERROR,"TcpClient","Socket创建失败");
         return false;
     }

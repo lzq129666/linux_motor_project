@@ -7,9 +7,13 @@
 #include <iostream>
 #include <cstring>
 #include <sstream>
+#include <mutex>
+#include <csignal>
 
-TcpServer::TcpServer(int port, MotorSimulator& sim, PID_Controller& pid):
-                port_(port),server_fd_(-1), sim_(sim), pid_(pid){}
+extern volatile std::sig_atomic_t g_stop_requested;
+
+TcpServer::TcpServer(int port, SharedState& state):
+                port_(port),server_fd_(-1), state_(state){}
 
 TcpServer::~TcpServer(){
     if(server_fd_ != -1)
@@ -18,7 +22,9 @@ TcpServer::~TcpServer(){
 
 bool TcpServer::start(){
     server_fd_ = socket(AF_INET,SOCK_STREAM,0);//AF_INET是ipv4,sock_stream是tcp，0代表默认设置
-    if(server_fd_ = -1){
+    if(server_fd_ == -1){
+        int saved_errno = errno;
+        fprintf(stderr, "socket create failed: %s\n", strerror(saved_errno));
         Logger::getInstance().log(LogLevel::ERROR,"TcpServer","Socket创建失败");
         return false;
     }
@@ -47,7 +53,7 @@ bool TcpServer::start(){
 }
 
 void TcpServer::run(){
-    while(true){
+    while(!g_stop_requested){
         //这里就是不断和客户端连接
         sockaddr_in client_addr;
         socklen_t client_len = sizeof(client_addr);
@@ -70,7 +76,7 @@ void TcpServer::run(){
             if(bytes_read <= 0) break;
             recv_buffer.append(buffer, bytes_read);//追加到缓存区
             size_t pos;
-            if(pos = recv_buffer.find("\n") != std::string::npos){//以\n为分界线
+            if((pos = recv_buffer.find("\n")) != std::string::npos){//以\n为分界线
                 std::string cmd = recv_buffer.substr(0, pos);//获取一条指令
                 recv_buffer.erase(0, pos + 1);//清除刚才那条指令
                 if(!cmd.empty()){
@@ -100,7 +106,7 @@ void TcpServer::handleCommand(const std::string& cmd, int client_fd){
         try {
             double rpm = std::stod(num_str);
             if(rpm >= 0 && rpm <= 1500){
-                target_rpm_ = rpm;
+                state_.target_rpm = rpm;
                 std::string reply = "OK|target speed set to " + std::to_string(rpm) + "\n";
                 send(client_fd, reply.c_str(), reply.length(), 0);
             }else{
@@ -112,16 +118,42 @@ void TcpServer::handleCommand(const std::string& cmd, int client_fd){
             send(client_fd, reply.c_str(), reply.length(), 0);
         }
     }
-    //获取状态
-    else if(cmd.find("GET_STATUS")){
-        for(int i = 0; i < 100; i++){
-            double out = pid_.update(target_rpm_, sim_.getSpeed(), 0.01);
-            sim_.setControlOutput(out);
-            sim_.update(0.01);
+    //启动电机
+    else if (cmd == "START") {
+        // 单线程下的妥协：其实我们可以用一个 bool 变量记录运行状态
+        // 这里先简单回个 OK
+        std::lock_guard<std::mutex> lock(state_.mtx);
+        state_.is_running = true;
+        std::string reply = "OK|started\n";
+        send(client_fd, reply.c_str(), reply.length(), 0);
+    } 
+    //关闭电机
+    else if (cmd == "STOP") {
+        std::lock_guard<std::mutex> lock(state_.mtx);
+        state_.target_rpm = 0.0; // 停止时把目标设为0
+        // 强制电机转速归零（或者通过PID慢慢降，为了测试简单直接重置）
+        state_.is_running = false; 
+        std::string reply = "OK|stopped\n";
+        send(client_fd, reply.c_str(), reply.length(), 0);
+    } 
+    //设置负载
+    else if (cmd.find("SET_LOAD|") == 0) {
+        try {
+            std::lock_guard<std::mutex> lock(state_.mtx);
+            double load = std::stod(cmd.substr(9));
+            state_.load_rpm = load;;
+            std::string reply = "OK|load set to " + std::to_string(load) + "\n";
+            send(client_fd, reply.c_str(), reply.length(), 0);
+        } catch (...) {
+            std::string reply = "ERROR|invalid load format\n";
+            send(client_fd, reply.c_str(), reply.length(), 0);
         }
+    } 
+    //获取状态
+    else if(cmd.find("GET_STATUS") == 0){
         std::stringstream ss;
-        ss << "STATUS|" << target_rpm_ << "|" << sim_.getSpeed() 
-        << "|" << sim_.getControlOutput() << "\n" ;
+        ss << "STATUS|" << state_.target_rpm << "|" << state_.actual_rpm 
+        << "|" << state_.output << "\n" ;
         std::string reply = ss.str();
         //std::string reply = "STATUS|" + target_rpm_ + "|" + sim_.getSpeed() 
         //+ "|" + sim_.getControlOutput() + "\n" ;这个不行，因为+只能把字符串拼起来
