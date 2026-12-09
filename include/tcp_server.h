@@ -1,5 +1,8 @@
 #pragma once
 #include <string>
+#include <vector>
+#include <map>
+#include <poll.h>
 #include "motor_simulator.h"
 #include "pid_controller.h"
 #include "shared_state.h"
@@ -10,6 +13,13 @@ private:
     int port_;
     int server_fd_;
     SharedState& state_;
+    /*struct pollfd {
+    int   fd;       // 要监听的文件描述符
+    short events;   // 关心的事件(如 POLLIN 可读)
+    short revents;  // 内核回填的实际发生的事件
+};*/
+    std::vector<struct pollfd> poll_fds_;//命名一个叫poll_fds的存放<>里数据类型的容器
+    std::map<int, std::string> recv_buffers_;
 
     void handleCommand(const std::string& cmd, int client_fd);
 

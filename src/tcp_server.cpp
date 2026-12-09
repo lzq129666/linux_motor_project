@@ -9,6 +9,9 @@
 #include <sstream>
 #include <mutex>
 #include <csignal>
+#include <map>
+#include <poll.h>
+#include <vector>
 
 extern volatile std::sig_atomic_t g_stop_requested;
 
@@ -53,49 +56,78 @@ bool TcpServer::start(){
 }
 
 void TcpServer::run(){
+    poll_fds_.clear();
+    poll_fds_.push_back({server_fd_, POLLIN, 0});
     while(!g_stop_requested){
-        //这里就是不断和客户端连接
-        sockaddr_in client_addr;
-        socklen_t client_len = sizeof(client_addr);
-        int client_fd = accept(server_fd_, (struct sockaddr*)&client_addr, &client_len);
-
-        //没连接成功就继续下一次
-        if(client_fd < 0){
+        int poll_ret = poll(poll_fds_.data(), poll_fds_.size(), 100);//从首地址开始监听size个fd，等待100秒
+        if(poll_ret < 0){//poll出错了
+            if(g_stop_requested) break;//如果CTRL C了就停下
+            continue;//如果是被信号中断的致命错误可以重试
+        }
+        else if(poll_ret == 0){//只是超时，没事件发生，回去检查 g_stop_requested
             continue;
         }
+        else{
+            for(size_t i = 0; i < poll_fds_.size(); ++i){
+                int current_fd = poll_fds_[i].fd;
+                short revents = poll_fds_[i].revents;
 
-        Logger::getInstance().log(LogLevel::INFO, "TcpServer", "客户端已连接!");
+                if(revents == 0) continue;//当前fd无事发生，继续查下一个
+                
+                if(current_fd == server_fd_){//是服务端fd的话就是判断有没有客户端连接
+                    //这里就是不断和客户端连接
+                    if(revents & POLLIN){
+                    sockaddr_in client_addr;
+                    socklen_t client_len = sizeof(client_addr);
+                    //client_addr是用来接收（出参）的，从listen队列里取出填进来
+                    int client_fd = accept(server_fd_, (struct sockaddr*)&client_addr, &client_len);
 
-        //连接成功现在开始接收数据
-        char buffer[1024] = {0};
-
-        std::string recv_buffer;
-
-        while(true){
-        int bytes_read = read(client_fd, buffer, sizeof(buffer) - 1);
-            if(bytes_read <= 0) break;
-            recv_buffer.append(buffer, bytes_read);//追加到缓存区
-            size_t pos;
-            if((pos = recv_buffer.find("\n")) != std::string::npos){//以\n为分界线
-                std::string cmd = recv_buffer.substr(0, pos);//获取一条指令
-                recv_buffer.erase(0, pos + 1);//清除刚才那条指令
-                if(!cmd.empty()){
-                    handleCommand(cmd, client_fd);
+                    //没连接成功就继续下一次
+                        if(client_fd < 0){
+                            continue;
+                        }else{
+                            //把新客户端加入 poll 监控列表
+                            poll_fds_.push_back({client_fd, POLLIN, 0});
+                            recv_buffers_[client_fd] = "";//初始化独立缓存区，用的map
+                            Logger::getInstance().log(LogLevel::INFO, "TcpServer", "新客户端连接，fd=" + std::to_string(client_fd));
+                        }
+                    }
+                }else{//不是服务端fd的时间就是客户端发消息了
+                    if(revents & POLLIN){
+                        char buffer[1024] = {0};
+                        int bytes_read = read(current_fd, buffer, sizeof(buffer) - 1);
+                        if(bytes_read > 0){
+                            // 追加到该客户端专属的缓冲区
+                            recv_buffers_[current_fd].append(buffer, bytes_read);
+                            size_t pos;
+                            //处理粘包，半包
+                            while((pos = recv_buffers_[current_fd].find("\n")) != std::string::npos){
+                                std::string cmd = recv_buffers_[current_fd].substr(0, pos);
+                                recv_buffers_[current_fd].erase(0,pos+1);
+                                if(!cmd.empty()){
+                                    handleCommand(cmd, current_fd);
+                                }
+                            }
+                            }else if(bytes_read <= 0){
+                                // 客户端断开连接
+                                Logger::getInstance().log(LogLevel::INFO, "TcpServer", "客户端断开，fd=" + std::to_string(current_fd));
+                                close(current_fd);
+                                recv_buffers_.erase(current_fd);
+                                poll_fds_.erase(poll_fds_.begin()+i); // 从监控列表剔除
+                                --i;// 因为删除了元素，索引要回退一步
+                            }
+                        }
+                    }
                 }
             }
-                /*打印收到的数据
-                Logger::getInstance().log(LogLevel::INFO, "TcpServer", "收到数据 " + std::string(buffer));
-                //回复一样的内容
-                std::string echo_msg = "Echo: ";
-                echo_msg += std::string(buffer);
-                send(client_fd, echo_msg.c_str(), echo_msg.length(), 0);*/
-            
+             
         }
-        //关闭客户端连接
-        close(client_fd);
-        Logger::getInstance().log(LogLevel::INFO, "TcpServer", "客户端断开连接");
+        Logger::getInstance().log(LogLevel::INFO, "TcpServer", "网络服务端安全退出");
+        for(auto& pfd : poll_fds_){
+            if(pfd.fd != server_fd_) close(pfd.fd);//关掉所有存活的客户端
+        }   
     }
-}
+
 
 void TcpServer::handleCommand(const std::string& cmd, int client_fd){
     Logger::getInstance().log(LogLevel::INFO, "TcpServer", "收到指令" + cmd);
