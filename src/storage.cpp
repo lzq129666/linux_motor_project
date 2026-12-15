@@ -15,7 +15,7 @@ bool Storage::init(const std::string& db_path){
         Logger::getInstance().log(LogLevel::ERROR, "Storage", "无法打开数据库");
         return false;
     }
-    const char* sql = R"(CREATE TABLE IF NOT EXIST motor_records (id INTEGER PRIMARY KEY AUTOINCREMENT,
+    const char* sql = R"(CREATE TABLE IF NOT EXISTS motor_records (id INTEGER PRIMARY KEY AUTOINCREMENT,
             timestamp_ms INTEGER NOT NULL,
             target_rpm REAL NOT NULL,
             actual_rpm REAL NOT NULL,

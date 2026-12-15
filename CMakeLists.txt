@@ -39,6 +39,8 @@ add_executable(motor_client
     src/tcp_client.cpp 
     ${MOTOR_SOURCES}
 )
+find_package(SQLite3 REQUIRED)
+target_link_libraries(motor_client PRIVATE SQLite::SQLite3)
 
 # 7. 开启编译警告（相当于 -Wall -Wextra -Wpedantic）
 target_compile_options(motor_app PRIVATE
@@ -47,9 +49,7 @@ target_compile_options(motor_app PRIVATE
     -Wpedantic
 )
 target_link_libraries(motor_server PRIVATE sqlite3)
-target_link_libraries(motor_app PRIVATE sqlite3) # 如果你的测试程序也需要的话
-target_link_libraries(test_motor_app PRIVATE sqlite3)
-
+target_link_libraries(motor_app PRIVATE sqlite3) 
 
 
 add_executable(storage_test_app
