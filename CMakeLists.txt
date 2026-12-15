@@ -17,7 +17,8 @@ set(MOTOR_SOURCES
     src/motor.cpp
     src/motor_simulator.cpp
     src/pid_controller.cpp
-    src/logger.cpp )
+    src/logger.cpp
+    src/storage.cpp)
 
 
 # 6. 定义最终生成的可执行程序
@@ -45,3 +46,15 @@ target_compile_options(motor_app PRIVATE
     -Wextra
     -Wpedantic
 )
+target_link_libraries(motor_server PRIVATE sqlite3)
+target_link_libraries(motor_app PRIVATE sqlite3) # 如果你的测试程序也需要的话
+target_link_libraries(test_motor_app PRIVATE sqlite3)
+
+
+
+add_executable(storage_test_app
+    apps/storage_test.cpp
+    src/storage.cpp
+    src/logger.cpp # 如果用了 Logger 的话
+)
+target_link_libraries(storage_test_app PRIVATE sqlite3)
