@@ -6,6 +6,7 @@
 #include "motor_simulator.h"
 #include "pid_controller.h"
 #include "shared_state.h"
+#include "storage.h"
 
 class  TcpServer
 {
@@ -13,6 +14,7 @@ private:
     int port_;
     int server_fd_;
     SharedState& state_;
+    Storage& storage_;
     /*struct pollfd {
     int   fd;       // 要监听的文件描述符
     short events;   // 关心的事件(如 POLLIN 可读)
@@ -24,7 +26,7 @@ private:
     void handleCommand(const std::string& cmd, int client_fd);
 
 public:
-    TcpServer(int port, SharedState& state);
+    TcpServer(int port, SharedState& state, Storage& storage);
     ~TcpServer();
 
     bool start(); /*启动监听 这个函数做的事情是创建一个套接字的文件描述符并设置权限，

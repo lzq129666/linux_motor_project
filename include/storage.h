@@ -2,6 +2,7 @@
 #include <string>
 #include <vector>
 #include <sqlite3.h>
+#include <mutex>
 
 //定义一个结构体，代表数据库里的一行记录
 struct MotorRecord{
@@ -23,4 +24,5 @@ class Storage{
 
     private:
     sqlite3* db_;
+    std::mutex db_mtx_;
 };

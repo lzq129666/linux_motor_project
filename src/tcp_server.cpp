@@ -12,11 +12,12 @@
 #include <map>
 #include <poll.h>
 #include <vector>
+#include <iomanip>
 
 extern volatile std::sig_atomic_t g_stop_requested;
 
-TcpServer::TcpServer(int port, SharedState& state):
-                port_(port),server_fd_(-1), state_(state){}
+TcpServer::TcpServer(int port, SharedState& state, Storage& storage):
+                port_(port),server_fd_(-1), state_(state), storage_(storage){}
 
 TcpServer::~TcpServer(){
     if(server_fd_ != -1)
@@ -190,6 +191,35 @@ void TcpServer::handleCommand(const std::string& cmd, int client_fd){
         //std::string reply = "STATUS|" + target_rpm_ + "|" + sim_.getSpeed() 
         //+ "|" + sim_.getControlOutput() + "\n" ;这个不行，因为+只能把字符串拼起来
         send(client_fd, reply.c_str(), reply.length(), 0);
+    }
+    //查最近n条数据记录
+    else if(cmd.find("GET_HISTORY|") == 0){
+        try{
+            int count = std::stoi(cmd.substr(12));
+            if(count <= 0 || count >= 1000){
+                std::string reply = "ERROR|history count must be in [1, 1000]\n";
+                send(client_fd, reply.c_str(), reply.length(), 0);
+                return;
+            }
+            auto records = storage_.queryLatest(count);
+            std::ostringstream ss;
+            ss << std::fixed << std::setprecision(2);
+            ss << "HISTORY|count=" << records.size() << "\n";
+            for (const auto& r : records) {
+                ss << "REC|"
+                << r.timestamp_ms << "|"
+                << r.target_rpm   << "|"
+                << r.actual_rpm   << "|"
+                << r.error        << "|"
+                << r.output       << "|"
+                << r.load_rpm     << "\n";
+            }
+            std::string reply = ss.str();
+            send(client_fd, reply.c_str(), reply.length(), 0);
+        }catch(...){
+            std::string reply = "ERROR|invalid history count\n";
+            send(client_fd, reply.c_str(), reply.length(), 0);
+        }
     }
     //收到未知指令
     else{

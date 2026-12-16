@@ -10,6 +10,7 @@ Storage::~Storage(){
 }
 
 bool Storage::init(const std::string& db_path){
+    std::lock_guard<std::mutex> lock(db_mtx_);//加锁
     int rc = sqlite3_open(db_path.c_str(), &db_);
     if(rc != SQLITE_OK){
         Logger::getInstance().log(LogLevel::ERROR, "Storage", "无法打开数据库");
@@ -33,6 +34,7 @@ bool Storage::init(const std::string& db_path){
 };
 
 bool Storage::insertRecord(const MotorRecord& record){
+    std::lock_guard<std::mutex> lock(db_mtx_);
     if(!db_) return false;
     const char* sql = R"(INSERT INTO motor_records (timestamp_ms, target_rpm, actual_rpm, 
     error, output, load_rpm) VALUES (?, ?, ?, ?, ?, ?))";
@@ -56,6 +58,7 @@ bool Storage::insertRecord(const MotorRecord& record){
 }
 
 std::vector<MotorRecord> Storage::queryLatest(int count){
+    std::lock_guard<std::mutex> lock(db_mtx_);
     std::vector<MotorRecord> records;
     if(!db_) return records;
     //sql语句就是sqlite执行的命令
