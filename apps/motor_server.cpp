@@ -1,25 +1,28 @@
 #include "tcp_server.h"
-#include "motor_simulator.h"
-#include "pid_controller.h"
 #include "logger.h"
 #include "shared_state.h"
+#include "storage.h"
 
-#include "thread"
-#include "chrono"
-#include "atomic"
-#include "csignal"
+#include <thread>
+#include <chrono>
+#include <csignal>
+#include <iostream>
+#include <mutex>
+
+#include "motor_io.h"
+#include "sim_motor_io.h"
 
 volatile std::sig_atomic_t g_stop_requested = 0;
 void handleSignal(int){
     g_stop_requested = 1;
 } 
 
-void controlLoop(MotorSimulator& sim, PID_Controller& pid, SharedState& state){
+void controlLoop(IMotorIO& motor, SharedState& state){
     Logger::getInstance().log(LogLevel::INFO, "ControlLoop", "后台控制线程启动");
     static int record_counter = 0;
 
     while(!g_stop_requested){//当没收到请求信号时
-        double target = 0.0;
+        double target = 0.0;//这三个变量不赋值也没影响，只是给个初值
         bool running = false;
         double current_load = 0.0;
         //加锁，从共享结构体读数据
@@ -29,22 +32,31 @@ void controlLoop(MotorSimulator& sim, PID_Controller& pid, SharedState& state){
             running = state.is_running;
             current_load = state.load_rpm;
         }
-        //设置负载->算pid->算转速
-        sim.setLoad(current_load);
+        //用通用接口下发指令
+        if (running) {
+            motor.setTargetSpeed(target);
+        } else {
+            motor.stop();
+        }
+        
+        //接下来是仿真电机接口 设置负载->（算pid、output封装到update了）->算转速
+        ISimMotorIO* sim_io = dynamic_cast<ISimMotorIO*>(&motor);
+        if(sim_io){
+            sim_io->setLoad(current_load);
+            sim_io->update(0.01);
+        }
+        
         double out = 0.0;
-        if(running){
-            out = pid.update(target, sim.getSpeed(), 0.01);//这里0.01感觉可以getDt更好
-        }else{
-            out = 0.0;//没运行油门就回0
-            pid.reset();//pid积分状态清零
+        if(sim_io){
+            out = sim_io->getControlOutput();
         }
 
-        sim.setControlOutput(out);
-        sim.update(0.01);
+        double actual_speed = 0.0;
+        sim_io->getActualSpeed(actual_speed);
         //加锁，写入共享结构体
         {
             std::lock_guard<std::mutex> lock(state.mtx);
-            state.actual_rpm = sim.getSpeed();
+            state.actual_rpm = actual_speed;
             state.output = out;
         }
 
@@ -123,12 +135,19 @@ int main(){
     }
     std::signal(SIGINT, handleSignal);//收到中断信号把停止运行标记为设置1
 
-    MotorSimulator sim(1500.0, 0.5);
-    PID_Controller pid(0.02, 0.1, 0.01);
+    SimMotorIO sim_io;
+    IMotorIO& motor = sim_io;
+    
+    //连接失败报错
+    if(!motor.connect()){
+        std::cerr << "电机 IO 连接失败\n";
+        return -1;
+    }
+
     SharedState state;
     
     //std::ref()相当于&引用，一个个把参数传到controlLoop函数，std::thread control_thread相当于后台再开一个线程
-    std::thread control_thread(controlLoop, std::ref(sim), std::ref(pid), std::ref(state));
+    std::thread control_thread(controlLoop, std::ref(motor),  std::ref(state));
     
     std::thread storage_thread(storageLoop, std::ref(storage), std::ref(state));
     

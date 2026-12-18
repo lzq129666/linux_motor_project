@@ -18,7 +18,8 @@ set(MOTOR_SOURCES
     src/motor_simulator.cpp
     src/pid_controller.cpp
     src/logger.cpp
-    src/storage.cpp)
+    src/storage.cpp
+    src/sim_motor_io.cpp)
 
 
 # 6. 定义最终生成的可执行程序

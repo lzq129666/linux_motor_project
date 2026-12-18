@@ -23,4 +23,15 @@ public:
     bool setTargetSpeed(double rpm) override;
     bool getActualSpeed(double &rpm) override;
     void stop() override;
+
+    void update(double dt) override;
+    void setLoad(double rpm) override;
+    double getControlOutput() const override;
+
+private:
+    MotorSimulator sim_;
+    PID_Controller pid_;
+    double last_output_ = 0.0;
+    double target_rpm_ = 0.0;
+    bool running_ = false;
 };
