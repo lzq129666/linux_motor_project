@@ -1,10 +1,8 @@
 #include "motor_io.h"
 #include "sim_motor_io.h"
 
-SimMotorIO::SimMotorIO(double max_rpm = 1500.0,
-                    double kp = 0.02,
-                    double ki = 0.1,
-                    double kd = 0.01):sim_(max_rpm, 0.5),pid_(kp, ki, kd){}
+SimMotorIO::SimMotorIO(double max_rpm, double kp, double ki,
+                    double kd):sim_(max_rpm, 0.5),pid_(kp, ki, kd){}
 
 bool SimMotorIO::connect(){
     return true;

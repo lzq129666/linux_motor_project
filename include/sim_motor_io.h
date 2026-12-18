@@ -5,7 +5,7 @@
 
 class ISimMotorIO : public IMotorIO{
 public:
-    virtual ~ISimMotorIO() override = 0;
+    virtual ~ISimMotorIO() override = default;
 
     virtual void update(double dt) = 0;
     virtual void setLoad(double load) = 0;

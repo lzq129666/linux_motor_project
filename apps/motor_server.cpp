@@ -62,28 +62,29 @@ void controlLoop(IMotorIO& motor, SharedState& state){
 
         if(++record_counter >= 10){
             record_counter = 0;
-            MotorRecord rec;
-            rec.timestamp_ms = std::chrono::duration_cast<std::chrono::milliseconds>\
-            (std::chrono::system_clock::now().time_since_epoch()).count();
-            // 读共享状态
-            {
-                std::lock_guard<std::mutex> lock(state.mtx);
-                rec.target_rpm = state.target_rpm;
-                rec.actual_rpm = state.actual_rpm;
-                rec.error = state.target_rpm - state.actual_rpm;
-                rec.output = state.output;
-                rec.load_rpm = state.load_rpm;
-            }
+            if(running){
+                MotorRecord rec;
+                rec.timestamp_ms = std::chrono::duration_cast<std::chrono::milliseconds>\
+                (std::chrono::system_clock::now().time_since_epoch()).count();
+                // 读共享状态
+                {
+                    std::lock_guard<std::mutex> lock(state.mtx);
+                    rec.target_rpm = state.target_rpm;
+                    rec.actual_rpm = state.actual_rpm;
+                    rec.error = state.target_rpm - state.actual_rpm;
+                    rec.output = state.output;
+                    rec.load_rpm = state.load_rpm;
+                }
 
-            // 入队
-            {
-                std::lock_guard<std::mutex> lock(state.queue_mtx);
-                state.record_queue.push(rec);
+                // 入队
+                {
+                    std::lock_guard<std::mutex> lock(state.queue_mtx);
+                    state.record_queue.push(rec);
+                }
+                state.queue_cv.notify_one(); // 唤醒存储线程
             }
-            state.queue_cv.notify_one(); // 唤醒存储线程
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));//休眠10毫秒
         }
-
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));//休眠10毫秒
     }
     Logger::getInstance().log(LogLevel::INFO, "ControlLoop", "后台控制线程退出");
 }
@@ -123,9 +124,8 @@ void storageLoop(Storage& storage, SharedState& state){
             state.record_queue.pop();
         }
         }
-
-    Logger::getInstance().log(LogLevel::INFO, "StorageLoop", "存储线程退出");
     }
+    Logger::getInstance().log(LogLevel::INFO, "StorageLoop", "存储线程退出"); 
 }
 
 int main(){
